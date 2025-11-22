@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Invoice Generator</title>
+    <style>
+        :root {
+            --background-color: #1a1a1a;
+            --text-color: #e0e0e0;
+            --primary-color: #4CAF50;
+            --secondary-color: #333;
+            --border-color: #555;
+            --hover-color: #5cb85c;
+            --error-color: #f44336;
+            --info-color: #2196f3;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+
+        .container {
+            background-color: var(--secondary-color);
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+            width: 100%;
+            max-width: 800px;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: var(--primary-color);
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .input-section, .output-section {
+            margin-bottom: 20px;
+            border: 1px solid var(--border-color);
+            padding: 20px;
+            border-radius: 8px;
+        }
+
+        .input-section label, .output-section label {
+            display: block;
+            margin-bottom: 10px;
+            font-size: 1.1em;
+            color: var(--primary-color);
+        }
+
+        input[type="file"] {
+            background-color: var(--background-color);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            padding: 10px;
+            border-radius: 5px;
+            width: calc(100% - 22px);
+            margin-top: 5px;
+        }
+
+        input[type="file"]::file-selector-button {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-right: 10px;
+            transition: background-color 0.3s ease;
+        }
+
+        input[type="file"]::file-selector-button:hover {
+            background-color: var(--hover-color);
+        }
+
+        button {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1em;
+            margin-top: 10px;
+            transition: background-color 0.3s ease, opacity 0.3s ease;
+        }
+
+        button:disabled {
+            background-color: var(--border-color);
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+
+        button:hover:not(:disabled) {
+            background-color: var(--hover-color);
+        }
+
+        .status-message {
+            margin-top: 20px;
+            padding: 10px;
+            border-radius: 5px;
+            font-weight: bold;
+            display: none; /* Hidden by default */
+        }
+
+        .status-message.info {
+            background-color: rgba(33, 150, 243, 0.2);
+            color: var(--info-color);
+        }
+
+        .status-message.error {
+            background-color: rgba(244, 67, 54, 0.2);
+            color: var(--error-color);
+        }
+
+        .status-message.success {
+            background-color: rgba(76, 175, 80, 0.2);
+            color: var(--primary-color);
+        }
+
+        #pdf-list {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 15px;
+        }
+
+        .pdf-item {
+            background-color: var(--background-color);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+            word-wrap: break-word;
+        }
+
+        .pdf-item button {
+            width: 100%;
+            padding: 8px;
+            margin-top: 10px;
+            font-size: 0.9em;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Invoice PDF Generator</h1>
+
+        <div class="input-section">
+            <label for="excel-file-input">1. Upload Excel or CSV File:</label>
+            <input type="file" id="excel-file-input" accept=".xlsx, .xls, .csv">
+
+            <label for="word-template-input" style="margin-top: 15px;">2. Upload Word Template (.docx):</label>
+            <input type="file" id="word-template-input" accept=".docx">
+
+            <button id="generate-pdfs-button" disabled>Generate PDFs</button>
+            <div id="status-message" class="status-message"></div>
+        </div>
+
+        <div class="output-section hidden" id="output-section">
+            <label>Generated PDFs:</label>
+            <div id="pdf-list">
+                <!-- PDFs will be listed here -->
+            </div>
+            <button id="download-zip-button" disabled>Download All as ZIP</button>
+        </div>
+    </div>
+
+    <!-- CDN Libraries will be loaded here by JavaScript -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const excelFileInput = document.getElementById('excel-file-input');
+            const wordTemplateInput = document.getElementById('word-template-input');
+            const generatePdfsButton = document.getElementById('generate-pdfs-button');
+            const downloadZipButton = document.getElementById('download-zip-button');
+            const statusMessage = document.getElementById('status-message');
+            const outputSection = document.getElementById('output-section');
+            const pdfList = document.getElementById('pdf-list');
+
+            let fileData = [];
+            let generatedPdfs = [];
+            let templateHtml = '';
+
+            const checkFiles = () => {
+                if (excelFileInput.files.length > 0 && wordTemplateInput.files.length > 0) {
+                    generatePdfsButton.disabled = false;
+                    statusMessage.style.display = 'none';
+                } else {
+                    generatePdfsButton.disabled = true;
+                }
+            };
+
+            excelFileInput.addEventListener('change', checkFiles);
+            wordTemplateInput.addEventListener('change', checkFiles);
+
+            generatePdfsButton.addEventListener('click', async () => {
+                statusMessage.style.display = 'block';
+                statusMessage.className = 'status-message info';
+                statusMessage.textContent = 'Processing files...';
+                generatePdfsButton.disabled = true;
+                downloadZipButton.disabled = true;
+                outputSection.classList.add('hidden');
+                pdfList.innerHTML = '';
+                generatedPdfs = [];
+
+                const dataFile = excelFileInput.files[0];
+                const templateFile = wordTemplateInput.files[0];
+
+                if (!dataFile || !templateFile) {
+                    statusMessage.className = 'status-message error';
+                    statusMessage.textContent = 'Please upload both a data file and a Word template.';
+                    generatePdfsButton.disabled = false;
+                    return;
+                }
+
+                try {
+                    await loadLibraries();
+
+                    // 1. Parse data file
+                    statusMessage.textContent = 'Parsing data file...';
+                    fileData = await parseFile(dataFile);
+                    if (fileData.length === 0) {
+                        throw new Error('No data found in the Excel/CSV file.');
+                    }
+
+                    // 2. Parse Word template
+                    statusMessage.textContent = 'Parsing Word template...';
+                    templateHtml = await parseWordTemplate(templateFile);
+
+                    // 3. Generate PDFs
+                    statusMessage.textContent = `Generating ${fileData.length} PDFs... This might take a moment.`;
+                    for (const row of fileData) {
+                        const pdfBlob = await generatePdf(row, templateHtml);
+                        generatedPdfs.push({
+                            name: `Invoice_${row['Client Name'] || 'Unknown'}_${row['Date'] || Date.now()}.pdf`,
+                            blob: pdfBlob
+                        });
+                    }
+
+                    displayPdfs();
+                    statusMessage.className = 'status-message success';
+                    statusMessage.textContent = `Successfully generated ${generatedPdfs.length} PDFs.`;
+                    outputSection.classList.remove('hidden');
+                    downloadZipButton.disabled = false;
+
+                } catch (error) {
+                    console.error('Error generating PDFs:', error);
+                    statusMessage.className = 'status-message error';
+                    statusMessage.textContent = `Error: ${error.message}. Please check the console for details.`;
+                } finally {
+                    generatePdfsButton.disabled = false;
+                }
+            });
+
+            downloadZipButton.addEventListener('click', async () => {
+                statusMessage.style.display = 'block';
+                statusMessage.className = 'status-message info';
+                statusMessage.textContent = 'Creating ZIP file...';
+                downloadZipButton.disabled = true;
+
+                try {
+                    const zip = new JSZip();
+                    for (const pdf of generatedPdfs) {
+                        zip.file(pdf.name, pdf.blob);
+                    }
+                    const zipBlob = await zip.generateAsync({ type: 'blob' });
+                    saveAs(zipBlob, 'invoices.zip');
+                    statusMessage.className = 'status-message success';
+                    statusMessage.textContent = 'ZIP file downloaded successfully!';
+                } catch (error) {
+                    console.error('Error creating ZIP:', error);
+                    statusMessage.className = 'status-message error';
+                    statusMessage.textContent = `Error creating ZIP: ${error.message}`;
+                } finally {
+                    downloadZipButton.disabled = false;
+                }
+            });
+
+            function displayPdfs() {
+                pdfList.innerHTML = '';
+                generatedPdfs.forEach((pdf, index) => {
+                    const pdfItem = document.createElement('div');
+                    pdfItem.className = 'pdf-item';
+                    pdfItem.innerHTML = `
+                        <span>${pdf.name}</span>
+                        <button data-index="${index}">Download</button>
+                    `;
+                    pdfItem.querySelector('button').addEventListener('click', (e) => {
+                        const idx = parseInt(e.target.dataset.index);
+                        saveAs(generatedPdfs[idx].blob, generatedPdfs[idx].name);
+                    });
+                    pdfList.appendChild(pdfItem);
+                });
+            }
+
+            async function loadScript(src) {
+                return new Promise((resolve, reject) => {
+                    if (document.querySelector(`script[src="${src}"]`)) {
+                        resolve();
+                        return;
+                    }
+                    const script = document.createElement('script');
+                    script.src = src;
+                    script.onload = resolve;
+                    script.onerror = reject;
+                    document.head.appendChild(script);
+                });
+            }
+
+            async function loadLibraries() {
+                await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+                await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+                await loadScript('https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js');
+                await loadScript('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.4.8/mammoth.browser.min.js');
+                await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.9.2/html2pdf.bundle.min.js');
+            }
+
+            async function parseFile(file) {
+                const fileName = file.name.toLowerCase();
+                if (fileName.endsWith('.csv')) return parseCsv(file);
+                if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) return parseExcel(file);
+                throw new Error('Unsupported data file type.');
+            }
+
+            function parseCsv(file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        try {
+                            const text = e.target.result;
+                            const rows = text.split(/\r?\n/);
+                            if (rows.length === 0) resolve([]);
+                            const headers = rows[0].split(',').map(h => h.trim());
+                            const json = [];
+                            for (let i = 1; i < rows.length; i++) {
+                                if (!rows[i]) continue;
+                                const values = rows[i].split(',');
+                                const entry = {};
+                                for (let j = 0; j < headers.length; j++) {
+                                    entry[headers[j]] = values[j].trim();
+                                }
+                                json.push(entry);
+                            }
+                            resolve(json);
+                        } catch (error) {
+                            reject(new Error('Failed to parse CSV file.'));
+                        }
+                    };
+                    reader.onerror = () => reject(new Error('Error reading CSV file.'));
+                    reader.readAsText(file);
+                });
+            }
+
+            function parseExcel(file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        try {
+                            const data = new Uint8Array(e.target.result);
+                            const workbook = XLSX.read(data, { type: 'array' });
+                            const firstSheetName = workbook.SheetNames[0];
+                            const worksheet = workbook.Sheets[firstSheetName];
+                            resolve(XLSX.utils.sheet_to_json(worksheet));
+                        } catch (error) {
+                            reject(new Error('Failed to parse Excel file.'));
+                        }
+                    };
+                    reader.onerror = () => reject(new Error('Error reading Excel file.'));
+                    reader.readAsArrayBuffer(file);
+                });
+            }
+
+            async function parseWordTemplate(file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = async (e) => {
+                        try {
+                            const arrayBuffer = e.target.result;
+                            const result = await mammoth.convertToHtml({ arrayBuffer });
+                            resolve(result.value);
+                        } catch (error) {
+                            reject(new Error('Failed to parse Word template.'));
+                        }
+                    };
+                    reader.onerror = () => reject(new Error('Error reading Word template file.'));
+                    reader.readAsArrayBuffer(file);
+                });
+            }
+
+            async function generatePdf(data, htmlTemplate) {
+                let populatedHtml = htmlTemplate;
+                for (const key in data) {
+                    const placeholder = new RegExp(`{${key}}`, 'g');
+                    populatedHtml = populatedHtml.replace(placeholder, data[key]);
+                }
+
+                const element = document.createElement('div');
+                element.innerHTML = populatedHtml;
+                
+                // Basic styling for the PDF output
+                element.style.padding = '20px';
+                element.style.fontFamily = 'Arial, sans-serif';
+
+                const opt = {
+                    margin:       1,
+                    filename:     `Invoice_${data['Client Name'] || 'Unknown'}.pdf`,
+                    image:        { type: 'jpeg', quality: 0.98 },
+                    html2canvas:  { scale: 2 },
+                    jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
+                };
+
+                return html2pdf().from(element).set(opt).outputPdf('blob');
+            }
+        });
+    </script>
+</body>
+</html>
